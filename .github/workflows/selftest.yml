@@ -1,0 +1,32 @@
+name: Selftest (listing + 1080p download)
+on:
+  workflow_dispatch:
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: "pip"}
+      - run: pip install -r requirements.txt && sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1
+      - name: test
+        env:
+          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
+          DB_PAGE_ID: channel_4
+        run: |
+          echo "$TIKTOK_COOKIES" | base64 -d > /tmp/c.txt; export TIKTOK_COOKIES_FILE=/tmp/c.txt
+          python - <<'PY'
+          import logging, sys, subprocess
+          from pathlib import Path
+          logging.basicConfig(level=logging.INFO, format="%(message)s")
+          sys.path.insert(0, ".")
+          from src.tiktok_downloader import get_profile_videos, download_video_hq
+          v = get_profile_videos("a_ya.ay_a", secuid="MS4wLjABAAAANlUC74RFASI_6EV6SnK1lRxYxpIQb0ldcI3KAco0NpYLicLsWamSl-8dWpaizJUs")
+          print("LIVE:", None if v is None else len(v), (v or [{}])[0].get("id"), (v or [{}])[0].get("duration"))
+          for vid in ("7612623025154084116", "7720573936479505671"):
+              p, note = download_video_hq(f"https://www.tiktok.com/@a_ya.ay_a/video/{vid}", vid, Path("downloads"))
+              print("HQ", vid, note, p)
+              if p:
+                  print(subprocess.run(["ffprobe","-v","error","-show_entries","stream=codec_name,width,height:format=duration","-of","compact",str(p)],capture_output=True,text=True).stdout)
+          PY
