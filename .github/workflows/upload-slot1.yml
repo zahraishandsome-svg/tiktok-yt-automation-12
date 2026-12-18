@@ -41,7 +41,10 @@ jobs:
           cache: "pip"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          # Claude subscription fallback (owner 2026-12-19)
+          npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 && claude --version || echo "claude cli not installed"
 
       - name: Install ffmpeg
         run: |
@@ -128,6 +131,7 @@ jobs:
         env:
           # Claude writes the title + description of long uploads (ai_longform_metadata)
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           FORCE_KIND: ${{ github.event.inputs.force_kind }}
         run: |
           CHANNEL_ARG="--channel channel_4"
@@ -143,6 +147,7 @@ jobs:
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
           VERTEX_PROJECT: ${{ secrets.VERTEX_PROJECT }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}

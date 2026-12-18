@@ -1313,11 +1313,25 @@ def _run_viral_long_short(channel, video, slot, run_id, dry_run, result):
         lang = channel.get("ai_longform_metadata")
         if lang:
             from . import ai_metadata
-            meta = ai_metadata.write(local_file, video.get("title") or "", lang, channel_id, video["id"],
-                                     db._get_db_path(), niche=channel.get("ai_niche"), kind=kind)
+            try:
+                meta = ai_metadata.write(local_file, video.get("title") or "", lang, channel_id, video["id"],
+                                         db._get_db_path(), niche=channel.get("ai_niche"), kind=kind,
+                                         skip_rules=channel.get("ai_skip_rules"))
+            except ai_metadata.ClaudeUnavailable as exc:
+                # owner 2026-12-19: no upload without Claude's supervision; the retry job tries again
+                logger.error("[%s] Claude unavailable (API key and subscription) - nothing uploaded: %s",
+                             channel_id, exc)
+                cleanup_download(local_file)
+                db.finish_run(run_id, "failed", error_message="Claude unavailable")
+                result["status"] = "failed"
+                result["error"] = "Claude unavailable - no upload without AI supervision"
+                return
             if meta and meta.get("is_ad"):
                 logger.info("[%s] Claude says %s is an advert - skipping it", channel_id, video["id"])
                 return _skip("advert / sponsored clip (Claude)")
+            if meta and not meta.get("worth_uploading", True):
+                logger.info("[%s] Claude passes on %s: %s", channel_id, video["id"], meta.get("why"))
+                return _skip(f"Claude: not worth uploading - {meta.get('why', '')[:150]}")
             if meta:
                 title, desc = meta["title"], meta["description"]
 
@@ -1402,8 +1416,17 @@ def _pick_long_alternate(channel: Dict[str, Any], slot: int,
         return {**e, "title": r.get("tiktok_title") or e.get("title")}
 
     posted = {str(x) for x in db.get_posted_video_ids(channel_id, upload_mode="long_alternate")}
+
+    def in_season(e):
+        # off_season: [{pattern, months}] - a clip matching pattern is used only in those months
+        txt = f"{e.get('title') or ''} {e.get('description') or ''}"
+        for rule in channel.get("off_season") or []:
+            if re.search(rule["pattern"], txt) and date.today().month not in rule.get("months", []):
+                return False
+        return True
+
     cands = [e for e in pool.values()
-             if e["id"] not in posted and e["id"] not in exclude_ids and fits(e)
+             if e["id"] not in posted and e["id"] not in exclude_ids and fits(e) and in_season(e)
              and not _AD_RE.search(f"{e.get('title') or ''} {e.get('description') or ''}")]
     if not cands:
         logger.info("[%s] no unposted clip of %ss+ left", channel_id, cfg["min_seconds"])
@@ -1463,18 +1486,39 @@ def _run_long_alternate(channel, video, slot, run_id, dry_run, result):
         if float(dur) < float(cfg["min_seconds"]):
             return _skip(f"length {float(dur):.0f}s is under {cfg['min_seconds']}s")
         lang = channel.get("ai_longform_metadata")
+        transcript = None
+        if channel.get("ai_meta_transcript"):
+            # her own words tell the story (and the words file is reused by shorts_from_long.py)
+            try:
+                from . import transcribe
+                transcript = transcribe.text(transcribe.words(local_file, video["id"]))
+            except Exception as exc:  # noqa: BLE001 - titles then come from frames + caption only
+                logger.warning("[%s] transcript failed: %s", channel_id, str(exc)[:200])
         if lang:
             from . import ai_metadata
-            meta = ai_metadata.write(local_file, video.get("title") or "", lang, channel_id, video["id"],
-                                     db._get_db_path(), niche=channel.get("ai_niche"), kind="long",
-                                     model=channel.get("ai_meta_model"),
-                                     n_frames=channel.get("ai_meta_frames"),
-                                     width=channel.get("ai_meta_width"))
-            if meta and meta.get("is_ad"):
+            try:
+                meta = ai_metadata.write(local_file, video.get("title") or "", lang, channel_id, video["id"],
+                                         db._get_db_path(), niche=channel.get("ai_niche"), kind="long",
+                                         model=channel.get("ai_meta_model"),
+                                         n_frames=channel.get("ai_meta_frames"),
+                                         skip_rules=channel.get("ai_skip_rules"),
+                                         width=channel.get("ai_meta_width"), transcript=transcript)
+            except ai_metadata.ClaudeUnavailable as exc:
+                # owner 2026-12-19: no upload without Claude's supervision; the retry job tries again
+                logger.error("[%s] Claude unavailable (API key and subscription) - nothing uploaded: %s",
+                             channel_id, exc)
+                cleanup_download(local_file)
+                db.finish_run(run_id, "failed", error_message="Claude unavailable")
+                result["status"] = "failed"
+                result["error"] = "Claude unavailable - no upload without AI supervision"
+                return
+            if meta.get("is_ad"):
                 logger.info("[%s] Claude says %s is an advert - skipping it", channel_id, video["id"])
                 return _skip("advert / sponsored clip (Claude)")
-            if meta:
-                title, desc = meta["title"], meta["description"]
+            if not meta.get("worth_uploading", True):
+                logger.info("[%s] Claude passes over %s: %s", channel_id, video["id"], meta.get("why"))
+                return _skip(f"Claude: not worth uploading - {meta.get('why', '')[:150]}")
+            title, desc = meta["title"], meta["description"]
 
     youtube_id = _upload_video(channel, video, local_file, False, slot, dry_run,
                                title_override=title, description_override=desc)
