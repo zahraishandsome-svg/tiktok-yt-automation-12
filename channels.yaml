@@ -1,0 +1,62 @@
+# TikTok to YouTube Channel Pairs
+
+channels:
+  - id: channel_4
+    # Owner 2026-12-19: AYA performs well -> moved from daily manual Studio uploads (24 Nov -
+    # 18 Dec) into the cloud workflow. Japanese single mother daily-life vlogs, hands only.
+    tiktok_username: "a_ya.ay_a"
+    # Her profile has embedding disabled: list it by secUid (yt-dlp tiktokuser:<secUid>).
+    tiktok_secuid: "MS4wLjABAAAANlUC74RFASI_6EV6SnK1lRxYxpIQb0ldcI3KAco0NpYLicLsWamSl-8dWpaizJUs"
+    youtube_channel_name: "AYA(アーヤ)の日常Vlog"
+    # The Google account that owns this YouTube channel.
+    owner_email: "chanhika25yt@gmail.com"
+    google_credentials_file: "credentials/channel_4_client_secret.json"
+    oauth_token_file: "tokens/channel_4_token.json"
+    videos_per_day: 1
+    description_footer: ""
+    default_tags:
+      - 日常vlog
+      - シングルマザー
+      - 主婦vlog
+      - 夜ご飯
+      - 購入品
+    youtube_category_id: "22"
+    enabled: true
+    # Claude writes the Japanese title + description (niche style below).
+    ai_longform_metadata: Japanese
+    ai_meta_model: claude-opus-5-5
+    ai_meta_frames: 20
+    ai_meta_width: 432
+    max_retry_days: 7
+    shorts_max_seconds: 180
+    # Same plan that worked in the manual run: ONE long video a day (3 min+, original 9:16,
+    # 1080p), days alternate LATEST (newest unposted) and POPULAR (most viewed unposted).
+    upload_mode: long_alternate
+    alternate:
+      min_seconds: 180
+      # 19 Dec 2026 is a POPULAR day (the last manual upload, 18 Dec, was a latest one).
+      start_date: "2026-12-19"
+      start_kind: popular
+      # A newest clip still offered only in 720p is passed over that day (1080p comes later).
+      latest_requires_1080: true
+    source_catalog: data/source_catalog_a_ya.ay_a.json
+    max_download_candidates: 5
+    ai_niche: >-
+      AYA(アーヤ)の日常Vlog: a single mother in Japan with two daughters (one is a high-school girl,
+      JK); daily-life vlogs: cooking dinner and bento, purchases / hauls, refilling the drink bar,
+      freezer stock, storage and cleaning, time with her daughters. She never shows her face, only
+      her hands. Her own Japanese on-screen captions in the frames tell the story - read them.
+      TITLE like the top creators of this niche: 【タグ】 + a concrete hook with a TRUE
+      number/amount/result + an identity tag at the end (｜シングルマザーの日常vlog,
+      ｜シングルマザーの夜ご飯vlog ...), e.g. 【コストコ28点購入品】小分け作業と購入品で作る朝晩ごはん4日間記録 /
+      【4カゴ分】空っぽの冷蔵庫が一瞬でパンパンに!?まとめ買い収納ルーティン. Strong niche words when true:
+      爆買い, 大量, 補充しまくる, リアル, 限界, まとめ買い, 購入品. Natural Japanese, 30-70 characters (never over
+      95), max one emoji, no hashtags in the title, never promise what the video does not show.
+      DESCRIPTION in Japanese, her voice, warm and casual: 2-3 short lines about what happens (only
+      true facts; no names, no addresses, no school details), one line inviting viewers to subscribe
+      and comment (e.g. 楽しめたらチャンネル登録とコメントで教えてくださいね😊), last line 4-5 hashtags
+      (#日常vlog #シングルマザー + topic tags). No links, no timestamps, under 400 characters.
+    thumbnail_style: jp_vlog
+    repost_fallback: false
+    slot_publish_times_utc:
+      1: "10:30"   # 15:30 PKT = 19:30 JST (same time as the manual uploads)
