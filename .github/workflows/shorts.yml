@@ -67,20 +67,7 @@ jobs:
           python shorts_from_long.py $ARGS
       - name: Save the record of used moments
         if: always() && github.event.inputs.dry_run != 'true'
-        run: |
-          mkdir -p /tmp/keep && cp data/shorts_used.json data/shorts_passed.json /tmp/keep/ 2>/dev/null
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          for i in 1 2 3 4; do
-            git fetch -q origin main && git reset -q --hard origin/main
-            cp /tmp/keep/*.json data/
-            git add -f data/shorts_used.json
-            [ -f data/shorts_passed.json ] && git add -f data/shorts_passed.json
-            if git diff --staged --quiet; then echo "nothing new to save"; exit 0; fi
-            git commit -q -m "chore: AYA Shorts record [skip ci]" && git push -q origin HEAD:main && echo "record saved" && exit 0
-            sleep $((5 * i))
-          done
-          echo "THE RECORD WAS NOT SAVED"; exit 1
+        run: bash scripts/save_record.sh
       - name: Proof pictures and plan (small)
         uses: actions/upload-artifact@v4
         if: always()
