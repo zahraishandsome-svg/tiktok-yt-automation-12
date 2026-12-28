@@ -1,0 +1,86 @@
+name: Shorts - Channel 4 AYA, cut from her long vlogs (slot 1 = 12:00 JST, slot 2 = 20:30 JST)
+
+on:
+  workflow_dispatch:
+    inputs:
+      slot: {description: "1 (newest long video) or 2 (most watched on TikTok)", required: true, default: "1"}
+      dry_run: {description: "Make the Short but do not upload it", required: false, default: "false"}
+      src: {description: "Optional: cut from this TikTok id only", required: false, default: ""}
+
+concurrency:
+  group: upload-channel_4        # the same line as the long video: one after the other, never both at once
+  cancel-in-progress: false
+
+env:
+  DB_PAGE_ID: channel_4
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref_name }}"}      # a queued run starts from the newest data, not from the commit it was queued at (double upload, 22 Dec 2026)
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: "pip"}
+      - run: pip install -r requirements.txt
+      - name: ffmpeg
+        run: |
+          set +e
+          sudo apt-get install -y --no-install-recommends --fix-missing ffmpeg >/dev/null 2>&1
+          if ! ffmpeg -version >/dev/null 2>&1; then
+            curl -fsSL --connect-timeout 20 --max-time 180 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o /tmp/ff.tar.xz \
+              && mkdir -p /tmp/ff && tar -xf /tmp/ff.tar.xz -C /tmp/ff --strip-components 1 && sudo cp /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /usr/local/bin/
+          fi
+          ffmpeg -version | head -1
+      - name: Keep the Japanese font between runs
+        uses: actions/cache@v4
+        with: {path: fonts, key: noto-sans-jp-1}
+      - name: Japanese font
+        run: |
+          mkdir -p fonts
+          [ -s fonts/NotoSansJP.ttf ] || curl -fsSL --retry 3 --max-time 120 -o fonts/NotoSansJP.ttf "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf" \
+            || { rm -f fonts/NotoSansJP.ttf; sudo apt-get install -y --no-install-recommends fonts-noto-cjk >/dev/null 2>&1; }
+          ls -la fonts
+      - name: Claude command line (the owner's subscription)
+        run: npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 && claude --version || echo "claude cli not installed"
+      - name: Credentials and TikTok cookies
+        run: |
+          mkdir -p credentials tokens
+          echo "${{ secrets.CHANNEL_4_CLIENT_SECRET }}" | base64 -d > credentials/channel_4_client_secret.json
+          echo "${{ secrets.CHANNEL_4_TOKEN }}" | base64 -d > tokens/channel_4_token.json
+          if [ -n "${{ secrets.TIKTOK_COOKIES }}" ]; then
+            echo "${{ secrets.TIKTOK_COOKIES }}" | base64 -d > /tmp/tiktok_cookies.txt
+            echo "TIKTOK_COOKIES_FILE=/tmp/tiktok_cookies.txt" >> $GITHUB_ENV
+          fi
+      - name: Make and upload one Short
+        env:
+          # Owner rule (18 Dec 2026): Shorts cut from long videos use the Claude SUBSCRIPTION only, so no API key here
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_VIA: subscription
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+        run: |
+          ARGS="--slot ${{ github.event.inputs.slot }}"
+          [ "${{ github.event.inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
+          [ -n "${{ github.event.inputs.src }}" ] && ARGS="$ARGS --src ${{ github.event.inputs.src }}"
+          python shorts_from_long.py $ARGS
+      - name: Save the record of used moments
+        if: always() && github.event.inputs.dry_run != 'true'
+        run: |
+          mkdir -p /tmp/keep && cp data/shorts_used.json data/shorts_passed.json /tmp/keep/ 2>/dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp /tmp/keep/*.json data/
+            git add -f data/shorts_used.json
+            [ -f data/shorts_passed.json ] && git add -f data/shorts_passed.json
+            if git diff --staged --quiet; then echo "nothing new to save"; exit 0; fi
+            git commit -q -m "chore: AYA Shorts record [skip ci]" && git push -q origin HEAD:main && echo "record saved" && exit 0
+            sleep $((5 * i))
+          done
+          echo "THE RECORD WAS NOT SAVED"; exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "short-slot${{ github.event.inputs.slot }}-${{ github.run_id }}", path: out_shorts/, retention-days: 14, if-no-files-found: ignore}
