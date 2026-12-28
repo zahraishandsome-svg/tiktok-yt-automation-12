@@ -108,6 +108,11 @@ class Film(unittest.TestCase):
         self.assertAlmostEqual(r["seconds"], 30 / J.SPEED, delta=0.2); q = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0", r["out"]], capture_output=True, text=True).stdout.strip()
         self.assertEqual(q, "1080,1920,30/1"); a, b = J.proof(r["out"], self.d); self.assertTrue(a.stat().st_size > 9000 and b.stat().st_size > 9000)
 
+    def test_a_quiet_track_is_lifted_a_good_one_stays(self):
+        q = self.d / "q.mp4"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.v), "-t", "20", "-c:v", "copy", "-af", "volume=-14dB", str(q)], check=True)
+        a = J.loudness(q); J.lift(q); b = J.loudness(q); self.assertLess(a, -17); self.assertGreater(b, a + 3); self.assertLess(b, -13.5); t = q.stat().st_mtime_ns
+        J.lift(q, want=b); self.assertEqual(q.stat().st_mtime_ns, t); self.assertAlmostEqual(J.seconds(q), 20, delta=0.3)
+
     def test_refused(self):
         for cuts in ([[0, 5]], [[0, 80]], [[5, 6]], [[10, 30], [20, 40]]):
             with self.assertRaises(J.Stop): J.render(self.v, self.d / "n.mp4", cuts, ["あ", "い"])
@@ -119,11 +124,11 @@ class Film(unittest.TestCase):
             if system is S.PLAN_SYSTEM:
                 said.append(content[0]["text"]); return plan(cuts=[[5, 20], [30, 45]], hook=["補充の日", "棚がぎっしり"] if len(said) == 1 else ["棚がすっからかん", "ここから全部うめます"])
             if system is S.FINE_SYSTEM: return {"cuts": [[5.5, 20.1], [30.0, 44.5]], "why": ""}
-            y = int(content[-1]["text"].split("hook_y = ")[1].split("\n")[0]); return {"ok": y == 700, "problems": [] if y == 700 else ["covers her subtitle"], "hook_y": 700, "replan": False}
+            y = int(content[-1]["text"].split("hook_y = ")[1].split("\n")[0]); return {"ok": y == 700, "problems": [] if y == 700 else ["covers her subtitle"], "hook_y": 700, "replan": False, "title": plan()["title"].replace("10分", "一気"), "description": plan()["description"]}
         dl = lambda u, t, w: (self.v, "1080")   # noqa: E731
         with mock.patch.object(S, "ask", ask), mock.patch("src.tiktok_downloader.download_video_hq", dl):
             p, r = S.make_one({"tiktok_username": "a"}, "1", src(5), [], "none yet", self.d)
-        self.assertEqual(len(said), 2); self.assertIn("worn out", said[1]); self.assertEqual(p["hook_y"], 700); self.assertEqual(r["cuts"][0][1] - r["cuts"][0][0] > 14, True); self.assertTrue(Path(r["out"]).exists())
+        self.assertEqual(len(said), 2); self.assertIn("worn out", said[1]); self.assertEqual(p["hook_y"], 700); self.assertIn("一気", p["title"]); self.assertEqual(r["cuts"][0][1] - r["cuts"][0][0] > 14, True); self.assertTrue(Path(r["out"]).exists())
 
 
 if __name__ == "__main__":

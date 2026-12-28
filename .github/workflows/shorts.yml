@@ -81,6 +81,17 @@ jobs:
             sleep $((5 * i))
           done
           echo "THE RECORD WAS NOT SAVED"; exit 1
-      - uses: actions/upload-artifact@v4
+      - name: Proof pictures and plan (small)
+        uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "short-slot${{ github.event.inputs.slot }}-${{ github.run_id }}", path: out_shorts/, retention-days: 14, if-no-files-found: ignore}
+        with:
+          name: "proof-slot${{ github.event.inputs.slot }}-${{ github.run_id }}"
+          path: |
+            out_shorts/*.json
+            out_shorts/*.jpg
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: The film
+        uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "film-slot${{ github.event.inputs.slot }}-${{ github.run_id }}", path: "out_shorts/*.mp4", retention-days: 14, if-no-files-found: ignore}

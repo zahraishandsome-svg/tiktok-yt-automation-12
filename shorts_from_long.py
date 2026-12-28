@@ -70,7 +70,8 @@ Pick ONE moment that is satisfying on its own, for somebody who has never seen t
 - 1 to 4 cuts from this video, in time order, each at least 2 seconds, together 26 to 48 seconds of the video.
   Leave out dead time (walking, waiting, talking to the camera, opening bags) but keep the steps understandable.
 - The first cut opens on hands already at work or on the most tempting picture of the process: sharp, bright, close.
-  Never open on an empty room, a title card, a dark or blurred frame.
+  Its first frame is what people see while they swipe. Never open on an empty room, a floor, a title card, a dark or
+  blurred frame.
 - The last cut ends on the finished, full or neat result, clearly seen for at least a second.
 - Not usable as the subject: her daughters (she hides faces herself; a hand or a back in passing is fine), private
   papers, addresses, school names, medicine, advertising, long stretches that are out of focus.
@@ -84,7 +85,7 @@ TEXT, all in natural Japanese as a real mother would write it, every word true t
 - title: one line that makes curious (concrete: a true number, amount or result if there is one) + 1 emoji + 2 hashtags
   + #shorts, at most 90 characters in all. Never an earlier title's wording, and not "...した日" again.
 - description: 1 or 2 short warm lines in her voice about the clip and one short question to the viewers. No links, no
-  hashtags, no names.
+  hashtags, no names, no day or occasion that the pictures or her subtitles do not show.
 - hashtags: 5 in one line, the last one #shorts.
 story: one English sentence: what happens and what the last picture shows. slug: 2-4 lowercase English words with _."""
 
@@ -100,9 +101,10 @@ begun. The very last end: the finished result in full view, no hand in front of 
 Keep the whole between 26 and 50 seconds."""
 
 CHECK_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["ok", "problems", "hook_y", "replan"],
+    "type": "object", "additionalProperties": False, "required": ["ok", "problems", "hook_y", "replan", "title", "description"],
     "properties": {"ok": {"type": "boolean"}, "problems": {"type": "array", "items": {"type": "string"}},
-                   "hook_y": {"type": "integer"}, "replan": {"type": "boolean"}}}
+                   "hook_y": {"type": "integer"}, "replan": {"type": "boolean"},
+                   "title": {"type": "string"}, "description": {"type": "string"}}}
 CHECK_SYSTEM = """You check a finished YouTube Short (1080x1920) for a Japanese daily-life channel before it goes public.
 You get 12 frames through all of it, the frames of its first 4 seconds, and its texts. Our own text is only the two-line
 hook (white, then pink) near the top during the first 3.5 seconds, at y = hook_y pixels. The small subtitles elsewhere
@@ -112,8 +114,12 @@ are hers and belong to the video. Check:
 2) somebody who has never seen the long video understands what is being done, and the last frame shows the result;
 3) hook and title are true to the pictures (numbers, food, colours, things) and natural Japanese;
 4) nothing private or unpleasant is readable or visible: addresses, names, school, a face she would hide.
-ok = true when all four are right, or are right after moving the hook to your hook_y. replan = true only when another
-moment, other cuts or other words are needed; say in problems exactly what has to change. problems = [] when fine."""
+5) every fact in title and description can be seen in these frames, read in her subtitles here, or stands in the name of
+   the long video. Give title and description back: unchanged when that is so, else with only the unproven fact
+   replaced (a day, an occasion, a number, who gets it). Keep the title's emoji and its three hashtags.
+ok = true when all five are right, or are right after moving the hook to your hook_y and with your title and description.
+replan = true only when another moment, other cuts or another hook are needed; say in problems exactly what has to
+change. problems = [] when fine."""
 
 
 # ---------------------------------------------------------------- data
@@ -315,9 +321,14 @@ def make_one(channel, tid, info, ledger, seen, work):
             c = ask(CHECK_SYSTEM, [txt("Frames through the whole Short:"), img(whole), txt("Its first 4 seconds:"), img(first),
                                    txt(f"hook_y = {hook_y}\nHook: {' / '.join(p['hook'])}\nTitle: {p['title']}\n"
                                        f"Description: {p['description']}\nWhat it is meant to show: {p['story']}\n"
+                                       f"Name of the long video: {info['title']}\n"
                                        f"Length {res['seconds']} s")], CHECK_SCHEMA, 3000)
             y = min(1300, max(290, int(c["hook_y"])))
             log.info("[%s] check %d.%d: ok=%s replan=%s hook_y %d -> %d %s", tid, attempt, look + 1, c["ok"], c["replan"], hook_y, y, c["problems"])
+            better = {**p, "title": c["title"].strip(), "description": c["description"].strip()}
+            if (better["title"], better["description"]) != (p["title"], p["description"]) and not plan_error(better, dur, used_here, ledger):
+                log.info("[%s] texts corrected: %s | %s", tid, better["title"], better["description"].replace("\n", " / "))
+                p.update(title=better["title"], description=better["description"])
             if c["ok"] and abs(y - hook_y) <= 20:
                 p["hook_y"] = hook_y
                 return p, res

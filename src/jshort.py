@@ -5,6 +5,7 @@ small subtitles stay, we add only a two-line Japanese hook at the top for the fi
 import array
 import math
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -161,6 +162,24 @@ def hook_png(lines, y, out, wide=930):
     return bb
 
 
+def loudness(path):
+    r = _run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128", "-f", "null", "-"])
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr.decode("utf-8", "replace"))
+    return float(m[-1]) if m else None
+
+
+def lift(path, want=-15.0):
+    """her kitchen sound is often recorded low; bring the whole track to a normal phone level (one gain for all of it)"""
+    now = loudness(path)
+    if now is None or now < -50 or abs(want - now) < 1:
+        return
+    tmp = Path(path).with_suffix(".lift.mp4")
+    _run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-map", "0", "-c:v", "copy", "-af",
+          f"volume={max(-6.0, min(8.0, want - now)):.1f}dB,alimiter=limit=0.84:level=false", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+          "-movflags", "+faststart", str(tmp)])
+    tmp.replace(path)
+
+
 def render(src, out, cuts, hook, hook_y=300, speed=SPEED, crf=18, preset="medium"):
     """-> {"out", "seconds", "cuts"}"""
     dur, out = seconds(src), Path(out)
@@ -186,6 +205,7 @@ def render(src, out, cuts, hook, hook_y=300, speed=SPEED, crf=18, preset="medium
           "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
           "-ar", "48000", "-movflags", "+faststart", str(out)])
     png.unlink(missing_ok=True)
+    lift(out)
     got = seconds(out)
     if abs(got - total) > 0.5:
         raise RuntimeError(f"rendered {got:.1f} s instead of {total:.1f} s")
