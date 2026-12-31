@@ -9,7 +9,6 @@ channels:
     tiktok_secuid: "MS4wLjABAAAANlUC74RFASI_6EV6SnK1lRxYxpIQb0ldcI3KAco0NpYLicLsWamSl-8dWpaizJUs"
     youtube_channel_name: "AYA(アーヤ)の日常Vlog"
     # The Google account that owns this YouTube channel.
-    owner_email: "chanhika25yt@gmail.com"
     google_credentials_file: "credentials/channel_4_client_secret.json"
     oauth_token_file: "tokens/channel_4_token.json"
     videos_per_day: 1
